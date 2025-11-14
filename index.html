@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>单词学习助手</title>
+    <style>
+        body {
+            font-family: 'Arial', sans-serif;
+            max-width: 600px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        
+        .container {
+            background-color: white;
+            border-radius: 15px;
+            padding: 30px;
+            box-shadow: 0 0 10px rgba(0,0,0,0.1);
+        }
+        
+        .word-card {
+            text-align: center;
+            padding: 40px 20px;
+            margin: 20px 0;
+            border-radius: 10px;
+            background-color: #f0f8ff;
+        }
+        
+        .word {
+            font-size: 36px;
+            font-weight: bold;
+            margin-bottom: 10px;
+            color: #333;
+        }
+        
+        .pronunciation {
+            color: #666;
+            margin-bottom: 20px;
+            font-style: italic;
+        }
+        
+        .translation {
+            font-size: 20px;
+            color: #555;
+        }
+        
+        .controls {
+            display: flex;
+            justify-content: center;
+            gap: 20px;
+            margin: 30px 0;
+        }
+        
+        button {
+            padding: 12px 24px;
+            font-size: 16px;
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .play-btn {
+            background-color: #4CAF50;
+            color: white;
+        }
+        
+        .record-btn {
+            background-color: #2196F3;
+            color: white;
+        }
+        
+        .score-display {
+            text-align: center;
+            font-size: 24px;
+            margin: 20px 0;
+            height: 30px;
+        }
+        
+        .word-navigation {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 40px;
+        }
+        
+        .nav-btn {
+            background-color: #f1f1f1;
+            color: #333;
+        }
+        
+        .recording-status {
+            text-align: center;
+            margin: 20px 0;
+            color: #ff5722;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1 style="text-align: center; color: #333;">单词学习助手</h1>
+        
+        <div class="word-card">
+            <div class="word" id="word">import</div>
+            <div class="pronunciation" id="pronunciation">/ɪmˈpɔːt/</div>
+            <div class="translation" id="translation">导入</div>
+        </div>
+        
+        <div class="score-display" id="scoreDisplay"></div>
+        <div class="recording-status" id="recordingStatus"></div>
+        
+        <div class="controls">
+            <button class="play-btn" id="playBtn">播放发音</button>
+            <button class="record-btn" id="recordBtn">开始跟读</button>
+        </div>
+        
+        <div class="word-navigation">
+            <button class="nav-btn" id="prevBtn">上一个</button>
+            <button class="nav-btn" id="nextBtn">下一个</button>
+        </div>
+    </div>
+
+    <script>
+        // 单词数据
+        const words = [
+            {
+                english: "import",
+                pronunciation: "/ɪmˈpɔːt/",
+                chinese: "导入",
+                audio: "https://example.com/audio/import.mp3" // 实际项目中替换为真实音频URL
+            },
+            {
+                english: "paint",
+                pronunciation: "/peɪnt/",
+                chinese: "绘画",
+                audio: "https://example.com/audio/paint.mp3" // 实际项目中替换为真实音频URL
+            },
+            {
+                english: "speak",
+                pronunciation: "/spiːk/",
+                chinese: "说话",
+                audio: "https://example.com/audio/speak.mp3" // 实际项目中替换为真实音频URL
+            }
+        ];
+        
+        let currentWordIndex = 0;
+        let recognition;
+        let isRecording = false;
+        
+        // DOM元素
+        const wordElement = document.getElementById('word');
+        const pronunciationElement = document.getElementById('pronunciation');
+        const translationElement = document.getElementById('translation');
+        const playBtn = document.getElementById('playBtn');
+        const recordBtn = document.getElementById('recordBtn');
+        const scoreDisplay = document.getElementById('scoreDisplay');
+        const recordingStatus = document.getElementById('recordingStatus');
+        const prevBtn = document.getElementById('prevBtn');
+        const nextBtn = document.getElementById('nextBtn');
+        
+        // 初始化页面
+        function initPage() {
+            displayWord(currentWordIndex);
+            initSpeechRecognition();
+            setupEventListeners();
+        }
+        
+        // 显示单词
+        function displayWord(index) {
+            const word = words[index];
+            wordElement.textContent = word.english;
+            pronunciationElement.textContent = word.pronunciation;
+            translationElement.textContent = word.chinese;
+            scoreDisplay.textContent = "";
+        }
+        
+        // 初始化语音识别
+        function initSpeechRecognition() {
+            window.SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            
+            if (window.SpeechRecognition) {
+                recognition = new SpeechRecognition();
+                recognition.lang = 'en-US';
+                recognition.interimResults = false;
+                recognition.maxAlternatives = 1;
+                
+                recognition.onresult = handleRecognitionResult;
+                recognition.onend = handleRecognitionEnd;
+                recognition.onerror = handleRecognitionError;
+            } else {
+                alert("您的浏览器不支持语音识别功能，请使用最新版Chrome浏览器。");
+                recordBtn.disabled = true;
+            }
+        }
+        
+        // 设置事件监听器
+        function setupEventListeners() {
+            // 播放按钮
+            playBtn.addEventListener('click', playWordPronunciation);
+            
+            // 录音按钮
+            recordBtn.addEventListener('click', toggleRecording);
+            
+            // 上一个/下一个按钮
+            prevBtn.addEventListener('click', () => {
+                currentWordIndex = (currentWordIndex - 1 + words.length) % words.length;
+                displayWord(currentWordIndex);
+            });
+            
+            nextBtn.addEventListener('click', () => {
+                currentWordIndex = (currentWordIndex + 1) % words.length;
+                displayWord(currentWordIndex);
+            });
+        }
+        
+        // 播放单词发音
+        function playWordPronunciation() {
+            const word = words[currentWordIndex];
+            
+            // 优先使用Web Speech API合成语音
+            if ('speechSynthesis' in window) {
+                const utterance = new SpeechSynthesisUtterance(word.english);
+                utterance.lang = 'en-US';
+                window.speechSynthesis.speak(utterance);
+            } 
+            // 备选方案：使用音频文件
+            else if (word.audio) {
+                const audio = new Audio(word.audio);
+                audio.play().catch(error => {
+                    console.error("播放音频失败:", error);
+                    alert("播放音频失败，请检查网络连接。");
+                });
+            }
+        }
+        
+        // 切换录音状态
+        function toggleRecording() {
+            if (isRecording) {
+                stopRecording();
+            } else {
+                startRecording();
+            }
+        }
+        
+        // 开始录音
+        function startRecording() {
+            if (!recognition) return;
+            
+            isRecording = true;
+            recordBtn.textContent = "停止录音";
+            recordBtn.style.backgroundColor = "#f44336";
+            recordingStatus.textContent = "正在录音...请说出单词";
+            
+            recognition.start();
+        }
+        
+        // 停止录音
+        function stopRecording() {
+            if (!recognition) return;
+            
+            isRecording = false;
+            recordBtn.textContent = "开始跟读";
+            recordBtn.style.backgroundColor = "#2196F3";
+            recordingStatus.textContent = "正在处理...";
+            
+            recognition.stop();
+        }
+        
+        // 处理识别结果
+        function handleRecognitionResult(event) {
+            const transcript = event.results[0][0].transcript.trim().toLowerCase();
+            const targetWord = words[currentWordIndex].english.toLowerCase();
+            
+            recordingStatus.textContent = "";
+            
+            // 简单的评分逻辑
+            const score = calculateScore(transcript, targetWord);
+            displayScore(score, transcript);
+        }
+        
+        // 处理识别结束
+        function handleRecognitionEnd() {
+            if (isRecording) {
+                recognition.start();
+            }
+        }
+        
+        // 处理识别错误
+        function handleRecognitionError(event) {
+            console.error("语音识别错误:", event.error);
+            recordingStatus.textContent = "录音失败，请重试";
+        }
+        
+        // 计算得分
+        function calculateScore(transcript, targetWord) {
+            // 简单匹配：完全匹配得100分，部分匹配根据相似度打分
+            if (transcript === targetWord) {
+                return 100;
+            }
+            
+            // 更复杂的相似度计算可以使用编辑距离算法
+            const similarity = calculateSimilarity(transcript, targetWord);
+            return Math.round(similarity * 100);
+        }
+        
+        // 计算字符串相似度（简化版）
+        function calculateSimilarity(s1, s2) {
+            // 这里使用简单的字符匹配度计算
+            let matches = 0;
+            const minLength = Math.min(s1.length, s2.length);
+            
+            for (let i = 0; i < minLength; i++) {
+                if (s1[i] === s2[i]) {
+                    matches++;
+                }
+            }
+            
+            return matches / Math.max(s1.length, s2.length);
+        }
+        
+        // 显示得分
+        function displayScore(score, transcript) {
+            const targetWord = words[currentWordIndex].english;
+            
+            if (score >= 90) {
+                scoreDisplay.innerHTML = `太棒了！得分: ${score}分<br>你说的是: "${transcript}"`;
+                scoreDisplay.style.color = "#4CAF50";
+            } else if (score >= 60) {
+                scoreDisplay.innerHTML = `不错！得分: ${score}分<br>你说的是: "${transcript}"<br>目标单词: "${targetWord}"`;
+                scoreDisplay.style.color = "#FFC107";
+            } else {
+                scoreDisplay.innerHTML = `继续努力！得分: ${score}分<br>你说的是: "${transcript}"<br>目标单词: "${targetWord}"`;
+                scoreDisplay.style.color = "#F44336";
+            }
+        }
+        
+        // 页面加载完成后初始化
+        window.addEventListener('DOMContentLoaded', initPage);
+    </script>
+</body>
+</html>
